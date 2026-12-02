@@ -22,6 +22,7 @@ from matplotlib.colors import to_rgb
 
 # APIM Samples imports
 import azure_resources as az
+import model_preflight
 import utils
 from ai_models import ApprovedModel
 from apimrequests import ApimRequests
@@ -1906,9 +1907,17 @@ def test_notebook_report_does_not_claim_coverage_from_smoke_results_only(monkeyp
 
 @pytest.mark.parametrize('infrastructure_exists,creation_succeeds', [(True, True), (False, True), (False, False)])
 def test_notebook_deployment_creates_missing_infrastructure(monkeypatch, infrastructure_exists, creation_succeeds):
-    """Run Cell 5 through the real helper without requiring pre-existing infrastructure."""
+    """Exercise real infrastructure orchestration with model preflight mocked and no Azure calls."""
+    azure_cli = MagicMock(side_effect = AssertionError('Unexpected Azure CLI call in offline notebook deployment test.'))
+    monkeypatch.setattr(az, 'run', azure_cli)
+    preflight = MagicMock(return_value = None)
+    monkeypatch.setattr(model_preflight, 'ensure_model_deployments', preflight)
     helper_type = utils.NotebookHelper
     namespace, code = initialized_notebook(monkeypatch)
+    expected_requirements = tuple(
+        model_preflight.ModelDeployment(model, namespace['rg_location'], namespace['model_sku'], namespace['model_capacity'], account_kind = 'AIServices')
+        for model in namespace['sample_models']
+    )
     helper = helper_type(
         namespace['sample_folder'], namespace['rg_name'], namespace['rg_location'],
         namespace['deployment'], namespace['supported_infras'],
@@ -1943,11 +1952,15 @@ def test_notebook_deployment_creates_missing_infrastructure(monkeypatch, infrast
     if not infrastructure_exists and not creation_succeeds:
         with pytest.raises(SystemExit):
             exec(compile(code['routing-deploy'], '<routing-deploy>', 'exec'), namespace)
+        preflight.assert_called_once_with(expected_requirements)
+        azure_cli.assert_not_called()
         infrastructure_factory.return_value.create_infrastructure.assert_called_once_with(True)
         deploy.assert_not_called()
         return
 
     exec(compile(code['routing-deploy'], '<routing-deploy>', 'exec'), namespace)
+    preflight.assert_called_once_with(expected_requirements)
+    azure_cli.assert_not_called()
     if infrastructure_exists:
         infrastructure_factory.assert_not_called()
     else:
