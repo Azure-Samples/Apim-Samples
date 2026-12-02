@@ -15,12 +15,14 @@ import sys
 import tempfile
 import time
 import warnings
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Tuple
 
 # APIM Samples imports
 import azure_resources as az
+import model_preflight
 from apimrequests import ApimRequests
 from apimtypes import APIM_SKU, HTTP_VERB, INFRASTRUCTURE, Endpoints, Output, find_project_root, get_project_root
 from bicep_deployment import create_bicep_deployment_group, create_bicep_deployment_group_for_sample, get_deployment_failure_message
@@ -41,6 +43,7 @@ __all__ = [
     'Output',
     'Path',
     'SampleDeploymentContext',
+    'Sequence',
     'Tuple',
     'ast',
     'az',
@@ -61,6 +64,7 @@ __all__ = [
     'get_json',
     'get_project_root',
     'json',
+    'model_preflight',
     'os',
     'print_error',
     'print_info',
@@ -551,6 +555,7 @@ class NotebookHelper:
         *,
         migrate_diagnostics: bool = True,
         require_existing_infrastructure: bool = False,
+        model_deployments: Sequence[model_preflight.ModelDeployment] = (),
     ) -> Output:
         """
         Deploy a sample with infrastructure auto-detection and selection.
@@ -559,10 +564,13 @@ class NotebookHelper:
             bicep_parameters (dict): Parameters for the Bicep template deployment.
             migrate_diagnostics (bool): Migrate legacy diagnostic settings before deployment. Defaults to True.
             require_existing_infrastructure (bool): Refuse infrastructure selection or creation if the resource group is missing.
+            model_deployments: Explicit model creation requirements, checked before any infrastructure or sample mutation.
 
         Returns:
             Output: The deployment result.
         """
+
+        model_preflight.ensure_model_deployments(model_deployments)
 
         # Check infrastructure availability and let user select or create
         print_plain('Checking desired infrastructure availability...\n')

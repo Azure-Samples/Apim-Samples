@@ -10,11 +10,13 @@ from unittest.mock import MagicMock, call
 import azure_resources as az
 import console as console_module
 import json_utils
+import model_preflight
 import pytest
 import utils
 
 # APIM Samples imports
 from apimtypes import APIM_SKU, HTTP_VERB, INFRASTRUCTURE, Endpoints
+from ai_models import ApprovedModel
 from console import print_error, print_info, print_message, print_ok, print_val, print_warning
 from test_helpers import (
     capture_console_output as capture_output,
@@ -1287,6 +1289,28 @@ def test_deploy_sample_existing_infrastructure(monkeypatch):
     assert nb_helper.deployment_outputs is mock_output
     migrate_diagnostics.assert_called_once_with('test-rg')
     assert result.success is True
+
+
+def test_model_preflight_blocks_before_infrastructure_selection_and_mutation(monkeypatch):
+    helper = utils.NotebookHelper('test-sample', 'test-rg', 'eastus2', INFRASTRUCTURE.SIMPLE_APIM, [INFRASTRUCTURE.SIMPLE_APIM])
+    query = MagicMock(return_value = utils.Output(False, 'AuthorizationFailed'))
+    existence = MagicMock()
+    selection = MagicMock()
+    migration = MagicMock()
+    deployment = MagicMock()
+    monkeypatch.setattr(az, 'run', query)
+    monkeypatch.setattr(az, 'does_resource_group_exist', existence)
+    monkeypatch.setattr(helper, '_query_and_select_infrastructure', selection)
+    monkeypatch.setattr(az, 'migrate_legacy_apim_diagnostic_settings', migration)
+    monkeypatch.setattr(utils, 'create_bicep_deployment_group_for_sample', deployment)
+    requirement = model_preflight.ModelDeployment(ApprovedModel.GPT_5_1, 'eastus2', 'Standard', 1)
+
+    with pytest.raises(SystemExit, match = 'Model preflight'):
+        helper.deploy_sample({}, model_deployments = [requirement])
+
+    query.assert_called_once()
+    for boundary in (existence, selection, migration, deployment):
+        boundary.assert_not_called()
 
 
 def test_get_deployment_context_uses_cached_successful_output():

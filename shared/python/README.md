@@ -75,6 +75,25 @@ Use `.model_name` and `.version`. [aoai_models.py](aoai_models.py) provides `to_
 
 [model_catalog.py](../../setup/model_catalog.py) generates Python and synchronizes bound assets during developer maintenance, never at import or notebook execution time. CI rejects stale generated code without writing. See the [contribution workflow](../../CONTRIBUTING.md#model-catalog) for regeneration and offline checks.
 
+## Live Model Deployment Preflight
+
+[model_preflight.py](model_preflight.py) owns live Azure model availability checks. Model-deploying samples pass explicit `model_deployments` to `NotebookHelper.deploy_sample()`; the helper checks them before infrastructure discovery/creation, diagnostic migration, or sample deployment. Configuration cells remain local-only. Non-model samples, mock-only paths, and code that only references existing model deployments pass no creation requirements and perform no catalog calls.
+
+Each `ModelDeployment` declares an approved exact snapshot, account kind (`OpenAI` or `AIServices`), Azure region, deployment SKU, and per-deployment capacity. `deployment_requirements()` projects actual Bicep model records into these requirements. Do not infer availability from catalog approval, model names alone, or a switch from OpenAI to Foundry. Keep requirements aligned with every resource the Bicep template creates or updates, including staged redeployments.
+
+The checker queries Azure once per distinct region per invocation, deduplicates identical requirements, and does not cache evidence between deployments. Pass the final explicit template regions; if those change after infrastructure selection, rebuild requirements and rerun the gate before creating resources. Current model samples pass explicit locations rather than deriving them from a selected infrastructure.
+
+Policy:
+
+- Block missing exact snapshots/account kinds/SKUs, invalid advertised capacity, `Deprecated`/`Retired` models, or reached model/SKU retirement dates.
+- Block unverifiable compatibility, including authentication, authorization, network, malformed-response, unknown lifecycle, and missing capacity-metadata failures. There is no bypass or automatic substitution.
+- Warn on `Preview`, `Legacy`, or `Deprecating` status, retirement within 30 UTC calendar days, or an unknown retirement date. Legacy/deprecating warnings are not evidence that new deployments will be accepted.
+- Show model/version, kind, region, SKU, capacity, lifecycle, retirement date, source, UTC check time, and remediation guidance. Unknown dates remain `unknown`.
+
+The live checker uses Azure's inference and SKU retirement metadata, taking the earliest published date. [model_lifecycle.py](model_lifecycle.py) shares exact date parsing with the separate scheduled checker, which additionally parses the public retirement schedule. Notebook runtime never imports setup tooling. Approved identities have no expiration field; live observations are not written into the catalog.
+
+This is a point-in-time catalog check, not a guarantee of subscription quota, allocatable capacity, deployment permissions, new-deployment cutoffs absent from catalog metadata, or API/request compatibility. Maintain explicit user/maintainer choices about replacement models, pricing, and processing locality. Tests inject the Azure runner and UTC clock and must verify blocking before any resource mutation.
+
 ## Notebook Boundary
 
 A notebook is the user-facing workflow, not a general-purpose Python module. Each code cell should communicate one operation and remain understandable when read from top to bottom.

@@ -228,7 +228,14 @@ def test_notebook_staged_workflow_with_mocked_remote_boundaries(monkeypatch, dep
             utils.validate_infrastructure(args[3], args[4])
             self.deployment = args[3]
 
-        def deploy_sample(self, params):
+        def deploy_sample(self, params, *, model_deployments):
+            assert [
+                (item.model.model_name, item.model.version, item.capacity, item.location, item.sku, item.account_kind)
+                for item in model_deployments
+            ] == [
+                (item['name'], item['version'], item['capacity'], params['location']['value'], params['modelSku']['value'], 'OpenAI')
+                for item in params['models']['value']
+            ]
             names = [api['name'] for api in params['apis']['value']]
             events.append(('deploy', names))
             deployments.append(params)

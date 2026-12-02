@@ -12,10 +12,24 @@ import pytest
 # APIM Samples imports
 from setup import model_catalog, model_lifecycle
 from setup.model_catalog import ModelRecord
+from shared.python.model_lifecycle import parse_retirement_date
 
 
 NOW = datetime(2026, 11, 4, 23, 59, tzinfo = timezone.utc)
 MODELS = {'FIXTURE': ModelRecord(provider = 'openai', model_name = 'fixture-model', version = 'snapshot-a')}
+
+
+def test_retirement_timestamp_requires_an_explicit_timezone():
+    with pytest.raises(ValueError, match = 'must include a timezone'):
+        parse_retirement_date('2027-01-01T00:00:00')
+
+
+@pytest.mark.parametrize('timestamp,expected', [
+    ('2027-01-01T00:30:00+01:00', '2026-12-31'),
+    ('2026-12-31T23:30:00-01:00', '2027-01-01'),
+])
+def test_retirement_timestamps_resolve_to_the_utc_calendar_date(timestamp, expected):
+    assert parse_retirement_date(timestamp).isoformat() == expected
 
 
 def schedule(cutoff: str, *, lifecycle: str = 'GA', version: str = 'snapshot-a', extra: str = '', heading: str = 'Azure OpenAI') -> str:

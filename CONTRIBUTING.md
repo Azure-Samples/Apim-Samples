@@ -60,6 +60,12 @@ Remove decommissioned models and their pricing. There is no historical registry 
 
 ## Model Lifecycle Workflow
 
+Model-deploying notebooks also run a live, sample-scoped check through [model_preflight.py](shared/python/model_preflight.py) before prerequisite infrastructure or sample deployment begins. This checks exact snapshots, account kind, target regions, SKUs, advertised capacity constraints, and Azure lifecycle/retirement metadata. Costing skips it when real Foundry deployment is disabled.
+
+If preflight blocks, update your checkout and restart the notebook kernel first. Review the failing model/version and advertised alternatives, then explicitly select a compatible approved identity and SKU/region/capacity in the sample. If a replacement is not approved yet, update [ai-models.json](shared/ai-models.json), run `python setup/model_catalog.py --write` and `--check`, and validate dependent documentation, policies, telemetry, and tests. Review price, processing locality, API behavior, and quota before changing a SKU or model. No model or SKU is substituted automatically.
+
+Unknown compatibility blocks; unknown retirement timing is an explicit warning. A successful check does not reserve quota or guarantee physical capacity, deployment permissions, new-deployment eligibility, or API compatibility. See the [preflight contract](shared/python/README.md#live-model-deployment-preflight) for lifecycle policy and requirements for new samples. The scheduled report below is complementary, not a substitute for this runtime gate.
+
 The [AI Models lifecycle workflow](.github/workflows/ai-models-lifecycle.yml)
 runs on Python 3.15 every Monday at 09:00 UTC and on manual dispatch. The standard-library
 [checker](setup/model_lifecycle.py) reads every approved manifest entry and fetches
