@@ -39,6 +39,19 @@ def runner_for(data):
     return Mock(return_value = Output(True, json.dumps(data)))
 
 
+@pytest.mark.parametrize('field,value,message', [
+    ('location', None, 'Azure region identifier'),
+    ('location', 'East US 2', 'Azure region identifier'),
+    ('sku', None, 'non-empty, trimmed string'),
+    ('sku', '', 'non-empty, trimmed string'),
+    ('sku', ' Standard ', 'non-empty, trimmed string'),
+    ('account_kind', 'unsupported', 'OpenAI or AIServices'),
+])
+def test_invalid_deployment_requirements_are_rejected(field, value, message):
+    with pytest.raises(ValueError, match = message):
+        replace(REQUIREMENT, **{field: value})
+
+
 def test_exact_requirements_deduplicate_queries_without_persisting_stale_evidence():
     west = replace(REQUIREMENT, location = 'westus3')
     runner = runner_for({'value': catalog()})
@@ -87,6 +100,9 @@ def test_foundry_kind_is_matched_independently_of_openai_kind():
     ({'minimum': True}, 10, 'unable-to-verify'),
     ({'step': 0}, 10, 'unable-to-verify'),
     ({}, 10, 'unable-to-verify'),
+    (None, 10, 'unable-to-verify'),
+    ({'allowedValues': []}, 10, 'unable-to-verify'),
+    ({'allowedValues': [True]}, 10, 'unable-to-verify'),
 ])
 def test_advertised_capacity_limits_and_malformed_constraints(constraints, capacity, status):
     data = catalog()
@@ -137,12 +153,28 @@ def test_malformed_catalog_never_produces_a_success(data):
 @pytest.mark.parametrize('field,value', [
     ('skus', None), ('lifecycleStatus', None), ('deprecation', 'invalid'),
     ('deprecation', {'inference': 'No earlier than 2027-01-01'}),
+    ('deprecation', {'inference': 123}),
+    ('skus', [{'name': REQUIREMENT.sku}] * 2),
+    ('skus', [{'name': REQUIREMENT.sku, 'capacity': {'minimum': 1}, 'deprecationDate': 123}]),
 ])
 def test_malformed_selected_metadata_is_unverifiable(field, value):
     data = catalog()
     data[0]['model'][field] = value
     result, = model_preflight.check_model_deployments([REQUIREMENT], runner = runner_for(data), now = NOW)
     assert result.status == 'unable-to-verify'
+
+
+def test_duplicate_model_snapshots_are_unverifiable():
+    result, = model_preflight.check_model_deployments([REQUIREMENT], runner = runner_for(catalog() * 2), now = NOW)
+    assert result.status == 'unable-to-verify'
+    assert 'ambiguous entries for the exact model snapshot' in result.message
+
+
+def test_preflight_rejects_a_naive_clock_before_querying_azure():
+    runner = Mock()
+    with pytest.raises(ValueError, match = 'clock must include a timezone'):
+        model_preflight.check_model_deployments([REQUIREMENT], runner = runner, now = NOW.replace(tzinfo = None))
+    runner.assert_not_called()
 
 
 def test_failed_catalog_lookup_is_deduplicated_and_keeps_other_regions_results():
@@ -178,6 +210,17 @@ def test_lifecycle_warning_is_visible_without_blocking_compatible_deployment(mon
     model_preflight.ensure_model_deployments([REQUIREMENT])
     assert 'retirement timing is unknown' in caplog.text
     assert 'not guaranteed' in caplog.text
+
+
+def test_verified_deployment_report_does_not_emit_warnings_or_errors(monkeypatch, caplog):
+    result = model_preflight.ModelPreflightResult(REQUIREMENT, 'verified', 'Exact deployment requirements verified.')
+    checker = Mock(return_value = (result,))
+    monkeypatch.setattr(model_preflight, 'check_model_deployments', checker)
+    caplog.set_level(logging.INFO, logger = 'console')
+    model_preflight.ensure_model_deployments([REQUIREMENT])
+    assert checker.call_args.args == ([REQUIREMENT],)
+    assert 'verified' in caplog.text
+    assert all(record.levelno < logging.WARNING for record in caplog.records)
 
 
 def test_actual_bicep_records_are_projected_without_using_sample_defaults():
