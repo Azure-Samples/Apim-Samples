@@ -39,10 +39,10 @@ EXPECTED_BACKENDS = {
     'gpt-5-1-PTU-westus3',
     'gpt-5-1-PAYG-westus3',
     'gpt-5-1-PAYG-southcentralus',
-    'gpt-5-mini-PTU-eastus2',
-    'gpt-5-mini-PAYG-eastus2',
-    'gpt-5-mini-PTU-westus3',
-    'gpt-5-mini-PAYG-southcentralus',
+    'gpt-5-4-mini-PTU-eastus2',
+    'gpt-5-4-mini-PAYG-eastus2',
+    'gpt-5-4-mini-PTU-westus3',
+    'gpt-5-4-mini-PAYG-southcentralus',
 }
 EXPECTED_POOL_MEMBERS = [
     ('gpt-5.1', 'A', 'gpt-5-1-PTU-eastus2', 'In-region PTU', 1, 50),
@@ -50,17 +50,17 @@ EXPECTED_POOL_MEMBERS = [
     ('gpt-5.1', 'B', 'gpt-5-1-PAYG-eastus2', 'In-region PAYG', 2, 100),
     ('gpt-5.1', 'E', 'gpt-5-1-PAYG-westus3', 'Out-of-region PAYG', 3, 50),
     ('gpt-5.1', 'G', 'gpt-5-1-PAYG-southcentralus', 'Out-of-region PAYG', 3, 50),
-    ('gpt-5-mini', 'C', 'gpt-5-mini-PTU-eastus2', 'In-region PTU', 1, 50),
-    ('gpt-5-mini', 'F', 'gpt-5-mini-PTU-westus3', 'Out-of-region PTU', 1, 50),
-    ('gpt-5-mini', 'D', 'gpt-5-mini-PAYG-eastus2', 'In-region PAYG', 2, 100),
-    ('gpt-5-mini', 'H', 'gpt-5-mini-PAYG-southcentralus', 'Out-of-region PAYG', 3, 100),
+    ('gpt-5.4-mini', 'C', 'gpt-5-4-mini-PTU-eastus2', 'In-region PTU', 1, 50),
+    ('gpt-5.4-mini', 'F', 'gpt-5-4-mini-PTU-westus3', 'Out-of-region PTU', 1, 50),
+    ('gpt-5.4-mini', 'D', 'gpt-5-4-mini-PAYG-eastus2', 'In-region PAYG', 2, 100),
+    ('gpt-5.4-mini', 'H', 'gpt-5-4-mini-PAYG-southcentralus', 'Out-of-region PAYG', 3, 100),
 ]
 
 
 def _resolved_bicep() -> str:
     """Resolve only the asserted catalog-derived Bicep slug variables for golden contracts."""
     source = BICEP_PATH.read_text(encoding = 'utf-8')
-    for role, model in (('primary', ApprovedModel.GPT_5_1), ('secondary', ApprovedModel.GPT_5_MINI)):
+    for role, model in (('primary', ApprovedModel.GPT_5_1), ('secondary', ApprovedModel.GPT_5_4_MINI)):
         assert f"var {role}ModelSlug = replace({role}ModelName, '.', '-')" in source
         source = source.replace('${' + role + 'ModelSlug}', deployment_slug(model))
     return source
@@ -73,10 +73,10 @@ def _model_expression(node: ast.expr):
     if isinstance(node, ast.List):
         return [_model_expression(value) for value in node.elts]
     if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.attr == 'model_name':
-        return {'primary_model': ApprovedModel.GPT_5_1, 'secondary_model': ApprovedModel.GPT_5_MINI}[node.value.id].model_name
+        return {'primary_model': ApprovedModel.GPT_5_1, 'secondary_model': ApprovedModel.GPT_5_4_MINI}[node.value.id].model_name
     if isinstance(node, ast.Call) and ast.unparse(node.func) == 'aoai_models.deployment_slug' and len(node.args) == 1 and not node.keywords:
         assert isinstance(node.args[0], ast.Name)
-        return deployment_slug({'primary_model': ApprovedModel.GPT_5_1, 'secondary_model': ApprovedModel.GPT_5_MINI}[node.args[0].id])
+        return deployment_slug({'primary_model': ApprovedModel.GPT_5_1, 'secondary_model': ApprovedModel.GPT_5_4_MINI}[node.args[0].id])
     if isinstance(node, ast.JoinedStr):
         return ''.join(_model_expression(value.value) if isinstance(value, ast.FormattedValue) else value.value for value in node.values)
     raise AssertionError(f'Unexpected model expression: {ast.dump(node)}')
@@ -347,7 +347,7 @@ def test_inference_failover_kql_queries_scope_to_ai_gateway_signals() -> None:
     assert 'InferenceFallbackExhausted' not in query_text
     assert "LastErrorReason in ('BackendConnectionFailure', 'Timeout')" in query_text
     assert 'inference-gpt-5-1' in query_text
-    assert 'inference-gpt-5-mini' in query_text
+    assert 'inference-gpt-5-4-mini' in query_text
     assert 'CostManagement' not in query_text
 
 
@@ -762,6 +762,11 @@ def test_inference_bicep_contains_only_compatible_model_backend_pools() -> None:
     assert 'param primaryModelVersion string' in bicep
     assert 'param secondaryModelName string' in bicep
     assert 'param secondaryModelVersion string' in bicep
+    assert "param secondaryDeploymentSku string = 'Standard'" in bicep
+    assert "kind: 'OpenAI'" in bicep
+    deployment_configs = re.findall(r'modelName: (\w+)\s+modelVersion: \w+\s+sku: ([^\n]+)', bicep)
+    assert deployment_configs == [('primaryModelName', "'Standard'")] * 5 + [('secondaryModelName', 'secondaryDeploymentSku')] * 4
+    assert 'name: deployment.sku' in bicep
     assert 'capacity: 1' in bicep
     assert f'name: {single_quote}Standard{single_quote}' in bicep
     assert 'acceptRetryAfter: true' in bicep
@@ -782,7 +787,7 @@ def test_inference_bicep_contains_only_compatible_model_backend_pools() -> None:
     assert status_ranges == {408, 429, 499, 500, 502, 503, 504}
     assert 'enableLlmLogs: true' in bicep
     assert f'backendPoolName: {single_quote}inference-gpt-5-1-pool{single_quote}' in bicep
-    assert f'backendPoolName: {single_quote}inference-gpt-5-mini-pool{single_quote}' in bicep
+    assert f'backendPoolName: {single_quote}inference-gpt-5-4-mini-pool{single_quote}' in bicep
     for _, _, backend_name, _, priority, weight in EXPECTED_POOL_MEMBERS:
         expected_member = f"name: '{backend_name}'\n        priority: {priority}\n        weight: {weight}"
         assert expected_member in bicep
@@ -792,10 +797,10 @@ def test_inference_bicep_contains_only_compatible_model_backend_pools() -> None:
         'gpt-5-1-PAYG-eastus2',
         'gpt-5-1-PAYG-westus3',
         'gpt-5-1-PAYG-southcentralus',
-        'gpt-5-mini-PTU-eastus2',
-        'gpt-5-mini-PTU-westus3',
-        'gpt-5-mini-PAYG-eastus2',
-        'gpt-5-mini-PAYG-southcentralus',
+        'gpt-5-4-mini-PTU-eastus2',
+        'gpt-5-4-mini-PTU-westus3',
+        'gpt-5-4-mini-PAYG-eastus2',
+        'gpt-5-4-mini-PAYG-southcentralus',
     ]
     declaration_offsets = [bicep.index(f"backendName: '{backend}'") for backend in backend_declaration_order]
     assert declaration_offsets == sorted(declaration_offsets)
@@ -857,9 +862,9 @@ def test_inference_notebook_is_clean_and_defaults_to_simple_apim() -> None:
     non_deployment_source = code_source.replace(retry_tracked_cells[0], '')
     assert '}-retry-tracked' not in non_deployment_source
     required_apis = next(node.value for node in ast.walk(ast.parse(non_deployment_source)) if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == 'required_api_names')
-    assert _model_expression(required_apis) == ['inference-gpt-5-1', 'inference-gpt-5-mini']
+    assert _model_expression(required_apis) == ['inference-gpt-5-1', 'inference-gpt-5-4-mini']
     api_ids = next(node.value for node in ast.walk(ast.parse(non_deployment_source)) if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == 'api_ids_binding')
-    assert _model_expression(api_ids) == "let apiIds = dynamic(['inference-gpt-5-1', 'inference-gpt-5-mini']);\n"
+    assert _model_expression(api_ids) == "let apiIds = dynamic(['inference-gpt-5-1', 'inference-gpt-5-4-mini']);\n"
     assert "importlib.import_module('inference_failover_helpers')" in code_source
     assert 'configure_notebook_autoreload()' in code_source
     assert 'inference_failover_helpers.InferenceTrafficRunner(' in code_source
@@ -921,6 +926,34 @@ def test_inference_notebook_is_clean_and_defaults_to_simple_apim() -> None:
     assert 'Route Graph' in '\n'.join(''.join(cell['source']) for cell in notebook['cells'])
 
 
+def test_inference_notebook_passes_supported_model_and_sku_to_bicep() -> None:
+    """Keep the replacement snapshot and explicit data-zone SKU wired through deployment."""
+    notebook = json.loads(NOTEBOOK_PATH.read_text(encoding = 'utf-8'))
+    code = ast.parse('\n'.join(''.join(cell['source']) for cell in notebook['cells'] if cell['cell_type'] == 'code'))
+    configuration_names = {'sample_models', 'primary_model', 'secondary_model', 'secondary_deployment_sku'}
+    parameter_names = {'primaryModelName', 'primaryModelVersion', 'secondaryModelName', 'secondaryModelVersion', 'secondaryDeploymentSku'}
+    selected = []
+    for node in code.body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
+            continue
+        if node.targets[0].id in configuration_names:
+            selected.append(node)
+        elif node.targets[0].id == 'bicep_parameters':
+            assert isinstance(node.value, ast.Dict)
+            parameters = [(key, value) for key, value in zip(node.value.keys, node.value.values) if isinstance(key, ast.Constant) and key.value in parameter_names]
+            selected.append(ast.Assign(targets = node.targets, value = ast.Dict(keys = [key for key, _ in parameters], values = [value for _, value in parameters])))
+
+    namespace = {'ApprovedModel': ApprovedModel}
+    exec(compile(ast.fix_missing_locations(ast.Module(body = selected, type_ignores = [])), str(NOTEBOOK_PATH), 'exec'), namespace)
+    assert namespace['bicep_parameters'] == {
+        'primaryModelName': {'value': ApprovedModel.GPT_5_1.model_name},
+        'primaryModelVersion': {'value': ApprovedModel.GPT_5_1.version},
+        'secondaryModelName': {'value': ApprovedModel.GPT_5_4_MINI.model_name},
+        'secondaryModelVersion': {'value': ApprovedModel.GPT_5_4_MINI.version},
+        'secondaryDeploymentSku': {'value': 'DataZoneStandard'},
+    }
+
+
 def test_inference_notebook_runs_deterministic_http_contract_probes() -> None:
     """Keep safe live status probes executable and fault-only paths explained."""
     notebook = json.loads(NOTEBOOK_PATH.read_text(encoding='utf-8'))
@@ -968,13 +1001,13 @@ def test_inference_notebook_uses_tuned_gpt_5_mini_pressure_window() -> None:
     notebook = json.loads(NOTEBOOK_PATH.read_text(encoding='utf-8'))
     notebook_source = '\n'.join(''.join(cell['source']) for cell in notebook['cells'])
 
-    expected_cells = ['3', 'Sustained pressure', 'gpt-5-mini', '15', 'none', 'Independent pool exhausts and fails over on its own']
+    expected_cells = ['3', 'Sustained pressure', 'gpt-5.4-mini', '15', 'none', 'Independent pool exhausts and fails over on its own']
     assert any([cell.strip() for cell in row.strip('|').split('|')] == expected_cells for row in notebook_source.splitlines() if row.startswith('|'))
     scenario_calls = [
         node for node in ast.walk(ast.parse('\n'.join(''.join(cell['source']) for cell in notebook['cells'] if cell['cell_type'] == 'code')))
         if isinstance(node, ast.Call) and ast.unparse(node.func) == 'inference_failover_helpers.InferenceScenario'
     ]
-    assert _model_expression(scenario_calls[3].args[0]) == '3/5: Sustained pressure - gpt-5-mini (no spacing)'
+    assert _model_expression(scenario_calls[3].args[0]) == '3/5: Sustained pressure - gpt-5.4-mini (no spacing)'
     assert ast.literal_eval(scenario_calls[3].args[4]) == 15
     assert "(f'{secondary_model.model_name} sustained pressure', scenario3_gpt_5_mini, 15)" in notebook_source
     assert '(`134` requests)' in notebook_source

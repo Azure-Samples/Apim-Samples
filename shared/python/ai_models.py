@@ -25,6 +25,7 @@ class ApprovedModel(Enum):
     """Only these exact model snapshots are approved for sample deployments."""
 
     GPT_5_1 = ModelSpec('openai', 'gpt-5.1', '2025-11-13')
+    GPT_5_4_MINI = ModelSpec('openai', 'gpt-5.4-mini', '2026-03-17')
     GPT_5_MINI = ModelSpec('openai', 'gpt-5-mini', '2025-08-07')
     GPT_5_NANO = ModelSpec('openai', 'gpt-5-nano', '2025-08-07')
 

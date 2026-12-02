@@ -38,6 +38,10 @@ param secondaryModelName string
 @description('Secondary Azure OpenAI model snapshot version supplied by the generated Python enum from shared/ai-models.json.')
 param secondaryModelVersion string
 
+@description('Secondary model deployment SKU. The notebook selects DataZoneStandard; Standard remains the default for existing template callers with supported model snapshots.')
+@allowed(['Standard', 'DataZoneStandard', 'GlobalStandard'])
+param secondaryDeploymentSku string = 'Standard'
+
 
 // ------------------------------
 //    VARIABLES
@@ -90,6 +94,7 @@ var deployments = [
     deploymentName: 'a-${primaryModelSlug}'
     modelName: primaryModelName
     modelVersion: primaryModelVersion
+    sku: 'Standard'
     region: 'eastus2'
     route: 'In-region PTU'
   }
@@ -99,6 +104,7 @@ var deployments = [
     deploymentName: 'd-${primaryModelSlug}'
     modelName: primaryModelName
     modelVersion: primaryModelVersion
+    sku: 'Standard'
     region: 'westus3'
     route: 'Out-of-region PTU'
   }
@@ -108,6 +114,7 @@ var deployments = [
     deploymentName: 'b-${primaryModelSlug}'
     modelName: primaryModelName
     modelVersion: primaryModelVersion
+    sku: 'Standard'
     region: 'eastus2'
     route: 'In-region PAYG'
   }
@@ -117,6 +124,7 @@ var deployments = [
     deploymentName: 'e-${primaryModelSlug}'
     modelName: primaryModelName
     modelVersion: primaryModelVersion
+    sku: 'Standard'
     region: 'westus3'
     route: 'Out-of-region PAYG'
   }
@@ -126,6 +134,7 @@ var deployments = [
     deploymentName: 'g-${primaryModelSlug}'
     modelName: primaryModelName
     modelVersion: primaryModelVersion
+    sku: 'Standard'
     region: 'southcentralus'
     route: 'Out-of-region PAYG'
   }
@@ -135,6 +144,7 @@ var deployments = [
     deploymentName: 'c-${secondaryModelSlug}'
     modelName: secondaryModelName
     modelVersion: secondaryModelVersion
+    sku: secondaryDeploymentSku
     region: 'eastus2'
     route: 'In-region PTU'
   }
@@ -144,6 +154,7 @@ var deployments = [
     deploymentName: 'f-${secondaryModelSlug}'
     modelName: secondaryModelName
     modelVersion: secondaryModelVersion
+    sku: secondaryDeploymentSku
     region: 'westus3'
     route: 'Out-of-region PTU'
   }
@@ -153,6 +164,7 @@ var deployments = [
     deploymentName: 'd-${secondaryModelSlug}'
     modelName: secondaryModelName
     modelVersion: secondaryModelVersion
+    sku: secondaryDeploymentSku
     region: 'eastus2'
     route: 'In-region PAYG'
   }
@@ -162,6 +174,7 @@ var deployments = [
     deploymentName: 'h-${secondaryModelSlug}'
     modelName: secondaryModelName
     modelVersion: secondaryModelVersion
+    sku: secondaryDeploymentSku
     region: 'southcentralus'
     route: 'Out-of-region PAYG'
   }
@@ -268,14 +281,14 @@ resource openAiAccounts 'Microsoft.CognitiveServices/accounts@2024-10-01' = [for
   }
 }]
 
-// All deployments use regional Standard PAYG capacity. The PTU/PAYG label is only the route tier being simulated.
+// Both model SKUs use PAYG capacity. The PTU/PAYG label is only the route tier being simulated.
 // https://learn.microsoft.com/azure/templates/microsoft.cognitiveservices/accounts/deployments
 @batchSize(1)
 resource openAiDeployments 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = [for deployment in deployments: {
   name: deployment.deploymentName
   parent: openAiAccounts[deployment.accountIndex]
   sku: {
-    name: 'Standard'
+    name: deployment.sku
     capacity: 1
   }
   properties: {
