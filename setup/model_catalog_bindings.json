@@ -96,18 +96,18 @@
     {"line": 24, "models": ["{{model:costing.primary:model_name}}"]}
   ],
   "samples/inference-failover/APIM Load Balancer Config.md": [
-    {"line": 6, "models": ["{{model:inference-failover.secondary:model_name}}", "{{model:inference-failover.secondary:version}}"]},
-    {"line": 15, "models": ["{{model:inference-failover.secondary:model_name}}-ptu-eastus2"]},
-    {"line": 16, "models": ["{{model:inference-failover.secondary:model_name}}-datazone-eastus2"]},
-    {"line": 17, "models": ["{{model:inference-failover.secondary:model_name}}-datazone-eastus"]},
-    {"line": 18, "models": ["{{model:inference-failover.secondary:model_name}}-datazone-centralus"]},
-    {"line": 19, "models": ["{{model:inference-failover.secondary:model_name}}-datazone-westus3"]},
-    {"line": 20, "models": ["{{model:inference-failover.secondary:model_name}}-global-eastus2"]},
-    {"line": 21, "models": ["{{model:inference-failover.secondary:model_name}}-global-eastus"]},
-    {"line": 22, "models": ["{{model:inference-failover.secondary:model_name}}-global-centralus"]},
-    {"line": 23, "models": ["{{model:inference-failover.secondary:model_name}}-global-westus3"]},
-    {"line": 68, "models": ["{{model:inference-failover.secondary:model_name}}", "{{model:inference-failover.secondary:version}}"]},
-    {"line": 74, "models": ["{{model:inference-failover.secondary:model_name}}", "{{model:inference-failover.secondary:version}}"]}
+    {"line": 6, "models": ["{{model:approved.GPT_5_MINI:model_name}}", "{{model:approved.GPT_5_MINI:version}}"]},
+    {"line": 15, "models": ["{{model:approved.GPT_5_MINI:model_name}}-ptu-eastus2"]},
+    {"line": 16, "models": ["{{model:approved.GPT_5_MINI:model_name}}-datazone-eastus2"]},
+    {"line": 17, "models": ["{{model:approved.GPT_5_MINI:model_name}}-datazone-eastus"]},
+    {"line": 18, "models": ["{{model:approved.GPT_5_MINI:model_name}}-datazone-centralus"]},
+    {"line": 19, "models": ["{{model:approved.GPT_5_MINI:model_name}}-datazone-westus3"]},
+    {"line": 20, "models": ["{{model:approved.GPT_5_MINI:model_name}}-global-eastus2"]},
+    {"line": 21, "models": ["{{model:approved.GPT_5_MINI:model_name}}-global-eastus"]},
+    {"line": 22, "models": ["{{model:approved.GPT_5_MINI:model_name}}-global-centralus"]},
+    {"line": 23, "models": ["{{model:approved.GPT_5_MINI:model_name}}-global-westus3"]},
+    {"line": 68, "models": ["{{model:approved.GPT_5_MINI:model_name}}", "{{model:approved.GPT_5_MINI:version}}"]},
+    {"line": 74, "models": ["{{model:approved.GPT_5_MINI:model_name}}", "{{model:approved.GPT_5_MINI:version}}"]}
   ],
   "samples/inference-failover/README.md": [
     {"line": 27, "models": ["{{model:inference-failover.primary:model_name}}", "{{model:inference-failover.secondary:model_name}}"]},
@@ -134,7 +134,6 @@
   ],
   "samples/inference-failover/create.ipynb": [
     {"pointer": ["cells", 1, "source", 3], "models": ["{{model:inference-failover.primary:slug}}", "{{model:inference-failover.secondary:model_name}}", "{{model:inference-failover.primary:slug}}-retry-tracked"]},
-    {"pointer": ["cells", 2, "source", 10], "models": ["{{model:inference-failover.secondary:model_name}}"]},
     {"pointer": ["cells", 2, "source", 14], "models": ["a-{{model:inference-failover.primary:slug}}", "c-{{model:inference-failover.secondary:slug}}"]},
     {"pointer": ["cells", 2, "source", 16], "models": ["{{model:inference-failover.primary:slug}}", "{{model:inference-failover.secondary:model_name}}"]},
     {"pointer": ["cells", 2, "source", 20], "models": ["{{model:inference-failover.primary:model_name}}"]},

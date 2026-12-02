@@ -5,6 +5,11 @@
       "provider": "openai",
       "version": "2025-11-13"
     },
+    "GPT_5_4_MINI": {
+      "model_name": "gpt-5.4-mini",
+      "provider": "openai",
+      "version": "2026-03-17"
+    },
     "GPT_5_MINI": {
       "model_name": "gpt-5-mini",
       "provider": "openai",
