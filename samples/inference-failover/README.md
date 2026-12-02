@@ -12,7 +12,7 @@ This sample uses Azure API Management as an AI Gateway for two Azure OpenAI mode
 ## 🎯 Objectives
 
 1. Route each model only to compatible Azure OpenAI deployments through model-specific APIM backend pools.
-1. Observe priority failover and equal-weight terminal routing when regional `Standard` deployments return `429` or `503` responses.
+1. Observe priority failover and equal-weight terminal routing when `Standard` or `DataZoneStandard` deployments return `429` or `503` responses.
 1. Capture request, retry-trail, per-backend-attempt, total APIM, failure, and token telemetry through gateway logs and Application Insights.
 1. Use a controlled low-capacity model constellation to generate observable failover without treating simulated PTU tiers as real provisioned deployments.
 
@@ -20,13 +20,13 @@ This sample uses Azure API Management as an AI Gateway for two Azure OpenAI mode
 
 Beyond the [general prerequisites](../../README.md#-getting-started) (Azure subscription, CLI, Python environment), this sample requires permissions and quota for Azure OpenAI deployments.
 
-- **Cognitive Services Contributor** at resource group scope to create three Azure OpenAI resources and nine regional model deployments.
+- **Cognitive Services Contributor** at resource group scope to create three Azure OpenAI resources and nine model deployments.
 - **Role Based Access Control Administrator** or equivalent role-assignment permission at resource group scope to assign APIM's managed identity the **Cognitive Services OpenAI User** role.
-- Regional model availability and quota in `eastus2`, `westus3`, and `southcentralus` for the requested `gpt-5.1` and `gpt-5-mini` `Standard` deployments.
+- Model availability and quota in `eastus2`, `westus3`, and `southcentralus` for `gpt-5.1` with regional `Standard` and `gpt-5.4-mini` with US `DataZoneStandard`.
 
 ## 📝 Scenario
 
-An AI platform prefers all provisioned capacity before using pay-as-you-go capacity: all PTUs, then in-region PAYG, then any remaining PAYG. This lab exercises that routing shape using only regional `Standard` pay-as-you-go Azure OpenAI deployments. Names containing `PTU` identify the simulated preference tier in the experiment and do not change the Azure OpenAI deployment SKU or billing model.
+An AI platform prefers all provisioned capacity before using pay-as-you-go capacity: all PTUs, then in-region PAYG, then any remaining PAYG. This lab exercises that routing shape using regional `Standard` for the primary and US `DataZoneStandard` for the secondary. Names containing `PTU` identify the simulated preference tier, not real provisioned capacity. Secondary region labels identify account endpoints, not guaranteed inference locality: processing may occur anywhere within the US data zone.
 
 ### Response Handling Rules
 
@@ -81,19 +81,19 @@ For the HTTP fault cases, a minimal local origin can return the requested status
 
 ### Model Deployments
 
-All deployments below use the regional `Standard` SKU with a capacity of `1` thousand tokens per minute (TPM). This deliberately small capacity makes concentrated `429`-driven failover practical to observe; it is not production sizing advice.
+Deployments below use regional `Standard` for the primary model and US `DataZoneStandard` for the secondary, each at `1` thousand tokens per minute (TPM). This deliberately small capacity makes concentrated `429`-driven failover practical to observe; it is not production sizing advice.
 
-| Region           | Label | Deployment     | Model        | Version      | Simulates          |
-| ---------------- | ----- | -------------- | ------------ | ------------ | ------------------ |
-| East US 2        | A     | `a-gpt-5-1`    | `gpt-5.1`    | `2025-11-13` | In-region PTU      |
-| East US 2        | B     | `b-gpt-5-1`    | `gpt-5.1`    | `2025-11-13` | In-region PAYG     |
-| East US 2        | C     | `c-gpt-5-mini` | `gpt-5-mini` | `2025-08-07` | In-region PTU      |
-| East US 2        | D     | `d-gpt-5-mini` | `gpt-5-mini` | `2025-08-07` | In-region PAYG     |
-| West US 3        | D     | `d-gpt-5-1`    | `gpt-5.1`    | `2025-11-13` | Out-of-region PTU  |
-| West US 3        | E     | `e-gpt-5-1`    | `gpt-5.1`    | `2025-11-13` | Out-of-region PAYG |
-| West US 3        | F     | `f-gpt-5-mini` | `gpt-5-mini` | `2025-08-07` | Out-of-region PTU  |
-| South Central US | G     | `g-gpt-5-1`    | `gpt-5.1`    | `2025-11-13` | Out-of-region PAYG |
-| South Central US | H     | `h-gpt-5-mini` | `gpt-5-mini` | `2025-08-07` | Out-of-region PAYG |
+| Region           | Label | Deployment       | Model          | Version      | Simulates          |
+| ---------------- | ----- | ---------------- | -------------- | ------------ | ------------------ |
+| East US 2        | A     | `a-gpt-5-1`      | `gpt-5.1`      | `2025-11-13` | In-region PTU      |
+| East US 2        | B     | `b-gpt-5-1`      | `gpt-5.1`      | `2025-11-13` | In-region PAYG     |
+| East US 2        | C     | `c-gpt-5-4-mini` | `gpt-5.4-mini` | `2026-03-17` | In-region PTU      |
+| East US 2        | D     | `d-gpt-5-4-mini` | `gpt-5.4-mini` | `2026-03-17` | In-region PAYG     |
+| West US 3        | D     | `d-gpt-5-1`      | `gpt-5.1`      | `2025-11-13` | Out-of-region PTU  |
+| West US 3        | E     | `e-gpt-5-1`      | `gpt-5.1`      | `2025-11-13` | Out-of-region PAYG |
+| West US 3        | F     | `f-gpt-5-4-mini` | `gpt-5.4-mini` | `2026-03-17` | Out-of-region PTU  |
+| South Central US | G     | `g-gpt-5-1`      | `gpt-5.1`      | `2025-11-13` | Out-of-region PAYG |
+| South Central US | H     | `h-gpt-5-4-mini` | `gpt-5.4-mini` | `2026-03-17` | Out-of-region PAYG |
 
 > **Model lifecycle note:** Azure OpenAI models move through `GenerallyAvailable`, `Legacy`, and `Deprecating` lifecycle states, and Legacy or Deprecating models eventually stop accepting new deployments. This sample owns its selections from the approved catalog. Before deploying, confirm the lifecycle status and deprecation date for any model in your target regions with `az cognitiveservices model list --location <region> --query "value[?model.name=='<model-name>'].model.lifecycleStatus"`.
 
@@ -107,23 +107,23 @@ The routing rules are:
 1. **Priority 2 - in-region PAYG:** Use the East US 2 PAYG deployment after all compatible PTUs are unavailable.
 1. **Priority 3 - any PAYG:** Distribute traffic across any remaining compatible PAYG deployments, with equal weight when a model has multiple members in this tier.
 
-| Model        | Label | APIM Backend                     | Capacity Tier      | Priority | Weight |
-| ------------ | ----- | -------------------------------- | ------------------ | -------- | ------ |
-| `gpt-5.1`    | A     | `gpt-5-1-PTU-eastus2`            | In-region PTU      | 1        | 50     |
-| `gpt-5.1`    | D     | `gpt-5-1-PTU-westus3`            | Out-of-region PTU  | 1        | 50     |
-| `gpt-5.1`    | B     | `gpt-5-1-PAYG-eastus2`           | In-region PAYG     | 2        | 100    |
-| `gpt-5.1`    | E     | `gpt-5-1-PAYG-westus3`           | Out-of-region PAYG | 3        | 50     |
-| `gpt-5.1`    | G     | `gpt-5-1-PAYG-southcentralus`    | Out-of-region PAYG | 3        | 50     |
-| `gpt-5-mini` | C     | `gpt-5-mini-PTU-eastus2`         | In-region PTU      | 1        | 50     |
-| `gpt-5-mini` | F     | `gpt-5-mini-PTU-westus3`         | Out-of-region PTU  | 1        | 50     |
-| `gpt-5-mini` | D     | `gpt-5-mini-PAYG-eastus2`        | In-region PAYG     | 2        | 100    |
-| `gpt-5-mini` | H     | `gpt-5-mini-PAYG-southcentralus` | Out-of-region PAYG | 3        | 100    |
+| Model          | Label | APIM Backend                       | Capacity Tier      | Priority | Weight |
+| -------------- | ----- | ---------------------------------- | ------------------ | -------- | ------ |
+| `gpt-5.1`      | A     | `gpt-5-1-PTU-eastus2`              | In-region PTU      | 1        | 50     |
+| `gpt-5.1`      | D     | `gpt-5-1-PTU-westus3`              | Out-of-region PTU  | 1        | 50     |
+| `gpt-5.1`      | B     | `gpt-5-1-PAYG-eastus2`             | In-region PAYG     | 2        | 100    |
+| `gpt-5.1`      | E     | `gpt-5-1-PAYG-westus3`             | Out-of-region PAYG | 3        | 50     |
+| `gpt-5.1`      | G     | `gpt-5-1-PAYG-southcentralus`      | Out-of-region PAYG | 3        | 50     |
+| `gpt-5.4-mini` | C     | `gpt-5-4-mini-PTU-eastus2`         | In-region PTU      | 1        | 50     |
+| `gpt-5.4-mini` | F     | `gpt-5-4-mini-PTU-westus3`         | Out-of-region PTU  | 1        | 50     |
+| `gpt-5.4-mini` | D     | `gpt-5-4-mini-PAYG-eastus2`        | In-region PAYG     | 2        | 100    |
+| `gpt-5.4-mini` | H     | `gpt-5-4-mini-PAYG-southcentralus` | Out-of-region PAYG | 3        | 100    |
 
 ## 🛩️ Lab Components
 
 This lab adds the following to an existing APIM infrastructure:
 
-- Three regional Azure OpenAI resources containing nine `Standard` model deployments at `1` thousand TPM each.
+- Three regional Azure OpenAI resources containing five `Standard` and four `DataZoneStandard` model deployments at `1` thousand TPM each.
 - Nine concrete APIM backends named using `<model>-<PTU|PAYG>-<region>`, each with TLS validation and separate circuit breakers for capacity, sustained internal errors, and immediate gateway or availability failures.
 - Model-specific APIM backends and one backend pool per model, so a retry never crosses to an incompatible deployment and circuit-breaker state remains isolated. APIM tracks circuit-breaker state at the backend resource; if models shared a backend, a `429` or another configured failure from one model could suppress traffic to a healthy model on that same backend.
 - Three AI Gateway APIs with managed identity authentication to Azure OpenAI. Both exercised routes permit two retries after the initial attempt, for three total attempts. This may already be more than sufficient for interactive traffic. The bounded limit is independent of pool size because failed backends are removed from selection by their circuit breakers. Members separated by `/` share a priority and have equal weights.
@@ -204,6 +204,10 @@ Routine probes intentionally do not perform inference: recurring multi-location 
 ## ⚙️ Configuration
 
 Choose `sample_models` in [create.ipynb](create.ipynb) from [ApprovedModel](../../shared/python/ai_models.py). Check availability and quota in every deployment region before changing models or SKUs.
+
+The secondary uses `secondary_deployment_sku = 'DataZoneStandard'` explicitly. The primary remains regional `Standard`; changing the account kind to Foundry does not make an unsupported model/SKU combination valid. For the secondary, account regions identify endpoints only: inference may run anywhere within the US data zone. Confirm each exact snapshot and its supported SKUs with `az cognitiveservices model list --location <region>`.
+
+Existing OpenAI account names, managed identity access, and the primary route remain unchanged. The optional Bicep `secondaryDeploymentSku` parameter defaults to `Standard` for older callers with compatible models; the notebook passes its explicit choice. Secondary APIs, backends, and model deployments use the new catalog-derived names. Incremental deployment does not delete older sample resources. Workbook parameter names remain stable, but review any saved secondary token rates against the replacement model's pricing. The separate [Load Balancer Configuration](APIM%20Load%20Balancer%20Config.md) retains its independently chosen production model.
 
 1. Deploy any [infrastructure architecture](../../README.md#list-of-infrastructures), with [Simple API Management](../../infrastructure/simple-apim/README.md) as the notebook default.
 1. Open [create.ipynb](create.ipynb) and adjust only values under _USER CONFIGURATION_ if necessary.
