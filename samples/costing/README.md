@@ -170,6 +170,8 @@ Azure Monitor Workbook query items execute independently — there is no native 
 
 ## ⚙️ Configuration
 
+When real Foundry deployment is enabled, the deployment cell verifies the actual model snapshots, AI Services account kind, target region, SKU, and advertised capacity before any prerequisite infrastructure or sample changes. Mock-only runs skip Azure model checks. Blocking diagnostics explain incompatible or unverifiable requirements and remediation; lifecycle and unknown-retirement warnings remain visible. Preflight does not reserve quota or guarantee physical capacity, deployment permissions, or API compatibility.
+
 Choose `sample_models` in [create.ipynb](create.ipynb) from [ApprovedModel](../../shared/python/ai_models.py). Check regional availability and quota before changing models or SKUs. The mock response uses the first selected model.
 
 ### Quick Setup Checklist

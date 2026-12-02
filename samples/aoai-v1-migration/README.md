@@ -78,6 +78,8 @@ The notebook uses the shared `ApimRequests` client, whose per-request read timeo
 
 ## ⚙️ Configuration
 
+Both deployment stages check the actual model snapshots, OpenAI account kind, region, SKU, and advertised capacity before infrastructure or sample mutations. Each stage queries fresh metadata; a blocked check reports what to change and stops deployment. Lifecycle and unknown-retirement warnings remain visible. Preflight does not reserve quota or guarantee physical capacity, deployment permissions, or API compatibility.
+
 1. Open [create.ipynb](create.ipynb) using the repository notebook environment.
 1. Adjust the top **USER CONFIGURATION** if necessary. Defaults select `SIMPLE_APIM`, `BASICV2`, East US 2, `index = 1`, and namespace `aoai-v1-migration-1`.
 1. Use `NotebookHelper`'s standard selection/creation workflow if the desired APIM infrastructure is absent. No Azure OpenAI inventory must be prepared beforehand.
