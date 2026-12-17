@@ -267,6 +267,21 @@ def test_every_active_model_sample_deployment_passes_explicit_requirements(sampl
         factory = Mock()
         assert eval(compile(ast.Expression(expression), '<costing requirements>', 'eval'), {'enable_foundry': False, 'model_preflight': factory}) == ()
         factory.deployment_requirements.assert_not_called()
+    elif sample == 'aoai-v1-routing':
+        expression = next(keyword.value for keyword in calls[0].keywords if keyword.arg == 'model_deployments')
+        namespace = {
+            'model_preflight': model_preflight,
+            'bicep_parameters': {
+                'models': {'value': [to_deployment_config(ApprovedModel.GPT_5_MINI, 25), to_deployment_config(ApprovedModel.GPT_5_NANO, 30)]},
+                'location': {'value': 'westus3'},
+                'modelSku': {'value': 'Standard'},
+            },
+        }
+        requirements = eval(compile(ast.Expression(expression), '<routing requirements>', 'eval'), namespace)
+        assert requirements == (
+            model_preflight.ModelDeployment(ApprovedModel.GPT_5_MINI, 'westus3', 'Standard', 25, 'AIServices'),
+            model_preflight.ModelDeployment(ApprovedModel.GPT_5_NANO, 'westus3', 'Standard', 30, 'AIServices'),
+        )
     elif sample == 'inference-failover':
         expression = next(keyword.value for keyword in calls[0].keywords if keyword.arg == 'model_deployments')
         namespace = {
